@@ -1,12 +1,13 @@
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import open from 'open';
-/** Desktop-only browser login. Token verification and persistence stay with the caller. */
+const chromeNames = { darwin: 'google chrome', win32: 'chrome' };
 export async function authorizeDesktop(auth, scopes, options = {}) {
     const state = randomBytes(32).toString('base64url');
     const { codeVerifier, codeChallenge } = await auth.generateCodeVerifierAsync();
     const openBrowser = options.openBrowser ?? (async (url) => {
-        const child = await open(url, { wait: false });
+        const app = options.incognito ? [chromeNames[process.platform] ?? 'google-chrome', '--incognito'] : undefined;
+        const child = await open(url, { wait: false, app });
         child.unref();
     });
     return new Promise((resolve, reject) => {
@@ -85,6 +86,8 @@ export async function authorizeDesktop(auth, scopes, options = {}) {
             const url = new URL(auth.generateAuthUrl({ access_type: 'offline', scope: scopes, state, redirect_uri: redirect.toString() }));
             url.searchParams.set('code_challenge_method', 'S256');
             url.searchParams.set('code_challenge', codeChallenge);
+            if (options.loginHint)
+                url.searchParams.set('login_hint', options.loginHint);
             Promise.resolve().then(() => openBrowser(url.toString())).catch(() => finish(new Error('Could not open the authorization browser.')));
         });
     });

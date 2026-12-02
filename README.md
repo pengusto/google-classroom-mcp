@@ -13,12 +13,12 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-22%20%7C%2024-339933?logo=nodedotjs&logoColor=white)
 [![License: Commercial extensions / MIT upstream](https://img.shields.io/badge/License-Commercial_extensions_%2F_MIT_upstream-blue.svg)](LICENSE)
-![Tools](https://img.shields.io/badge/MCP_tools-23-8A2BE2)
+![Tools](https://img.shields.io/badge/MCP_tools-24-8A2BE2)
 [![Checks](https://github.com/pengusto/google-classroom-mcp/actions/workflows/checks.yml/badge.svg?branch=master)](https://github.com/pengusto/google-classroom-mcp/actions/workflows/checks.yml)
 
 Prepare tomorrow’s teaching materials from the MCP client you already use. Find the right Google Classroom course, check what is there, and turn your resources into assignment, material or announcement drafts before choosing when to publish.
 
-For **teachers and course organizers with teacher access** who want an assistant to help prepare Classroom posts. The server runs locally over **stdio**, connects to your own Google account, and exposes **23 tools** with validated inputs.
+For **teachers and course organizers with teacher access** who want an assistant to help prepare Classroom posts. The server runs locally over **stdio**, connects to your own Google account, and exposes **24 tools** with validated inputs.
 
 | Teaching task | What the server provides |
 |---|---|
@@ -78,7 +78,7 @@ The build is included in `bun run test`; the tests still run under Node.js. Duri
 1. Create your own Google Cloud project. Enable the **Classroom**, **Drive** and **Slides** APIs.
 2. Configure the OAuth consent screen and add your Google account as a test user if the app is in testing mode. Your Workspace administrator may restrict access.
 3. Create an OAuth client of type **Desktop app**. Save its downloaded JSON as `credentials.json` in the repository root.
-4. Run `bun run auth`. Complete consent in the browser. The loopback callback uses a temporary port on `127.0.0.1`, random state and PKCE; it closes after completion or five minutes. The command saves `token.json` only after verifying access.
+4. Run `bun run auth`. Complete consent in the browser. The loopback callback uses a temporary port on `127.0.0.1`, random state and PKCE; it closes after completion or five minutes. The command saves `token.json` only after verifying access. If your default browser profile uses another Google account, set `GOOGLE_AUTH_BROWSER=chrome-incognito` to open the consent screen in a private Chrome window and `GOOGLE_AUTH_LOGIN_HINT=name@example.com` to preselect the account.
 
 Keep both files private. They are ignored by Git. To store them outside the checkout, set `GOOGLE_CREDENTIALS_PATH` and `GOOGLE_TOKEN_PATH` to absolute paths for both authentication and the MCP process. A local `.env` can supply these variables when commands run from the repo root; clients launched elsewhere should pass them explicitly.
 
@@ -117,13 +117,13 @@ Expect an `items` array and a `nextPageToken` that is either a string or `null`.
 
 ### Diagnose setup without opening a browser
 
-Run `bun run doctor` with the same environment as your MCP client. It checks OAuth files/scopes and makes small read-only Classroom and Drive requests. It never starts a consent flow or creates posts. Errors distinguish missing files, invalid JSON, permissions, revoked access and API configuration. It does not print credential values or course content. Slides and participant access need separate checks.
+Run `bun run doctor` with the same environment as your MCP client. It checks OAuth files/scopes and makes small read-only Classroom and Drive requests. It also reports whether the roster scopes are granted and, if `gcloud` is installed, whether the Classroom, Drive and Slides APIs are enabled in the active gcloud project. It never starts a consent flow or creates posts. Errors distinguish missing files, invalid JSON, permissions, revoked access and API configuration. It does not print credential values or course content. Slides and participant access need separate checks.
 
 Restart the MCP connection after rebuilding. The server uses stdout only for MCP messages; operational messages go to stderr.
 
 ## Available tools
 
-The authoritative argument schemas are returned by `tools/list`. Unknown arguments and invalid types, dates or change masks are rejected before contacting Google.
+The authoritative argument and result schemas are returned by `tools/list`. Every tool has a title, behavior annotations and an output schema, and returns `structuredContent` alongside the JSON text. The server also sends usage instructions, MCP log messages, and progress notifications for `drive_upload_file` and `drive_download_file` when the client supplies a progress token. Unknown arguments and invalid types, dates or change masks are rejected before contacting Google.
 
 | Area | Tools |
 |---|---|
@@ -132,10 +132,10 @@ The authoritative argument schemas are returned by `tools/list`. Unknown argumen
 | Assignments | `classroom_list_assignments`, `classroom_get_assignment`, `classroom_create_assignment`, `classroom_patch_assignment` |
 | Materials | `classroom_list_materials`, `classroom_get_material`, `classroom_create_material`, `classroom_patch_material` |
 | Announcements | `classroom_list_announcements`, `classroom_post_announcement`, `classroom_patch_announcement` |
-| Submissions | `classroom_list_submissions` (state, late flag, attachments) |
+| Submissions and students | `classroom_list_submissions` (state, late flag, attachments; `includeStudents` adds name and email), `classroom_list_students` |
 | Files and slides | `drive_upload_file`, `drive_download_file` (saves to a local directory), `slides_get_presentation` |
 
-Roster management, grading, guardians and deletion tools are not included. Assignments support ordinary assignments and short-answer questions; multiple-choice creation is not offered in this beta.
+Roster changes, grading, guardians and deletion tools are not included. Assignments support ordinary assignments and short-answer questions; multiple-choice creation is not offered in this beta.
 
 ### Read every page
 
@@ -174,7 +174,7 @@ Attachment types are `driveFile`, `link`, `youtubeVideo` and `form`, each with `
 
 ## Permissions and limitations
 
-OAuth requests Classroom read/write scopes for courses, student coursework, materials, topics and announcements, plus `drive.file` and `drive.readonly`. The latter permits broad read access to Drive files and supports reading existing Slides. The server does not request roster, guardian or profile scopes. Google credentials may carry permissions beyond the exposed tools; keep tokens private.
+OAuth requests Classroom read/write scopes for courses, student coursework, materials, topics and announcements, plus `drive.file` and `drive.readonly`. The latter permits broad read access to Drive files and supports reading existing Slides. Login also requests the optional read-only roster scopes `classroom.rosters.readonly` and `classroom.profile.emails` for `classroom_list_students` and `includeStudents`. Without them all other tools keep working and the roster tools report an access error until you run `bun run auth` again. The server requests no guardian scopes. Google credentials may carry permissions beyond the exposed tools; keep tokens private.
 
 The server stores OAuth tokens locally with owner-only permissions and persists refreshed tokens. It does not log API response bodies or credential values. Authentication failures include next steps; uncertain write failures instruct the caller to verify the target. See [SECURITY.md](SECURITY.md).
 

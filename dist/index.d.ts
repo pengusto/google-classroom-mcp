@@ -7,10 +7,13 @@ export declare class GoogleClassroomServer {
     private slides?;
     constructor();
     private initApis;
-    private setupHandlers;
+    private registerTools;
+    /** Sends MCP log messages and, when the client asked for progress, progress notifications. */
+    private reporterFor;
+    private callTool;
     private mapAttachments;
     private parseDueDateTime;
-    private getTools;
+    private loadRoster;
     private handleToolCall;
     run(transport?: Transport): Promise<void>;
 }

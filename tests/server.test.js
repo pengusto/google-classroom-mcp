@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { LoggingMessageNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import { GoogleClassroomServer } from '../dist/index.js';
 
 async function connected(t, classroom = {}, drive = {}, slides = {}) {
@@ -25,7 +30,7 @@ test('tool schemas reject invalid calls before authentication', async t => {
   const [a, b] = InMemoryTransport.createLinkedPair();
   await server.run(a); await client.connect(b); t.after(() => client.close());
   const tools = (await client.listTools()).tools;
-  assert.equal(tools.length, 23);
+  assert.equal(tools.length, 24);
   assert(tools.some(tool => tool.name === 'drive_upload_file'));
   for (const [name, args] of [
     ['classroom_delete_course', { courseId: 'test' }],
@@ -121,4 +126,70 @@ test('API error details are redacted and writes are not retried', async t => {
   assert(!JSON.stringify(result).includes('secret-token'));
   assert.match(result.content[0].text, /Verify the target before retrying/);
   assert.equal(writes, 1);
+});
+
+test('tools declare titles, annotations, output schemas and server instructions', async t => {
+  const client = await connected(t);
+  assert.match(client.getInstructions(), /nextPageToken/);
+  assert.match(client.getInstructions(), /DRAFT/);
+  const byName = Object.fromEntries((await client.listTools()).tools.map(tool => [tool.name, tool]));
+  for (const tool of Object.values(byName)) {
+    assert(tool.title, tool.name);
+    assert(tool.outputSchema, tool.name);
+    assert.equal(typeof tool.annotations.idempotentHint, 'boolean', tool.name);
+  }
+  assert.equal(byName.classroom_list_courses.annotations.readOnlyHint, true);
+  assert.equal(byName.classroom_create_material.annotations.destructiveHint, false);
+  assert.equal(byName.classroom_patch_material.annotations.destructiveHint, true);
+  assert.equal(byName.classroom_patch_material.annotations.idempotentHint, true);
+  assert.doesNotMatch(byName.classroom_list_materials.inputSchema.properties.courseWorkMaterialStates.description, /oder/);
+});
+
+test('results carry structuredContent next to the text JSON', async t => {
+  const client = await connected(t, { courses: { get: async () => ({ data: { id: 'c1', name: 'Course' } }) } });
+  const result = await call(client, 'classroom_get_course', { courseId: 'c1' });
+  assert.deepEqual(result.structuredContent, { id: 'c1', name: 'Course' });
+  assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+});
+
+test('students are listed and enrich submissions with name and email', async t => {
+  const students = { list: async () => ({ data: { students: [{ userId: 'u1', profile: { name: { fullName: 'Ada Test' }, emailAddress: 'ada@example.test' } }] } }) };
+  const studentSubmissions = { list: async () => ({ data: { studentSubmissions: [{ id: 's1', userId: 'u1' }, { id: 's2', userId: 'u2' }] } }) };
+  const client = await connected(t, { courses: { students, courseWork: { studentSubmissions } } });
+  assert.equal(data(await call(client, 'classroom_list_students', { courseId: 'c1' })).items[0].userId, 'u1');
+  const plain = data(await call(client, 'classroom_list_submissions', { courseId: 'c1', courseWorkId: '-' }));
+  assert.equal(plain.items[0].student, undefined);
+  const enriched = data(await call(client, 'classroom_list_submissions', { courseId: 'c1', courseWorkId: '-', includeStudents: true }));
+  assert.deepEqual(enriched.items[0].student, { fullName: 'Ada Test', emailAddress: 'ada@example.test' });
+  assert.equal(enriched.items[1].student, null);
+});
+
+test('missing roster scope is reported as an access error', async t => {
+  const client = await connected(t, { courses: { students: { list: async () => { throw Object.assign(new Error('x'), { response: { status: 403 } }); } } } });
+  const result = await call(client, 'classroom_list_students', { courseId: 'c1' });
+  assert.equal(result.isError, true);
+  assert.match(result.content[0].text, /bun run auth/);
+});
+
+test('upload and download report progress and log messages', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'classroom-download-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const drive = { files: {
+    create: async (_args, options) => { options.onUploadProgress({ bytesRead: 3 }); return { data: { id: 'f1' } }; },
+    get: async args => args.alt === 'media'
+      ? { data: Readable.from([Buffer.from('abc')]) }
+      : { data: { name: 'a.txt', size: '3' } },
+  } };
+  const client = await connected(t, {}, drive);
+  const logs = [];
+  client.setNotificationHandler(LoggingMessageNotificationSchema, notification => { logs.push(notification.params.data); });
+  const progress = [];
+  const options = { onprogress: update => progress.push(update.progress) };
+  await client.callTool({ name: 'drive_upload_file', arguments: { name: 'a.txt', base64Content: Buffer.from('abc').toString('base64') } }, undefined, options);
+  const downloaded = await client.callTool({ name: 'drive_download_file', arguments: { fileId: 'f1', directory: dir } }, undefined, options);
+  assert.equal(downloaded.structuredContent.size, 3);
+  assert.equal(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8'), 'abc');
+  assert.deepEqual(progress, [3, 3]);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(logs, ['Uploaded 3 bytes.', 'Downloaded 3 bytes.']);
 });

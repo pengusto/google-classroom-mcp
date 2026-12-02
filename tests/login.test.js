@@ -124,3 +124,16 @@ test('desktop login exchanges once and ignores late tokens after timeout', async
   assert.deepEqual(auth.credentials, {});
   await assert.rejects(fetch(target));
 });
+
+test('login hint is added to the authorization URL', async () => {
+  const auth = client();
+  let url;
+  await assert.rejects(authorizeDesktop(auth, scopes, { loginHint: 'teacher@example.test', timeoutMs: 200, openBrowser: async raw => { url = new URL(raw); } }), /timed out/);
+  assert.equal(url.searchParams.get('login_hint'), 'teacher@example.test');
+});
+
+test('authorization URL has no login hint by default', async () => {
+  let url;
+  await assert.rejects(authorizeDesktop(client(), scopes, { timeoutMs: 200, openBrowser: async raw => { url = new URL(raw); } }), /timed out/);
+  assert.equal(url.searchParams.has('login_hint'), false);
+});

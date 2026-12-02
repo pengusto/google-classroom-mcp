@@ -1,8 +1,26 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { google } from 'googleapis';
 import { authorizeDesktop } from './dist/login.js';
-import { createAuthClient, tokenPath, scopes, hasRequiredScopes, saveToken, loadAuthClient } from './dist/auth.js';
+import { createAuthClient, tokenPath, scopes, optionalScopes, hasRequiredScopes, missingOptionalScopes, saveToken, loadAuthClient } from './dist/auth.js';
+
+const gcloud = args => execFileSync('gcloud', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000 }).trim();
+
+// Optional: reports the active gcloud project and whether the needed APIs are enabled there.
+function checkGcloud() {
+  let project;
+  try { project = gcloud(['config', 'get-value', 'project']); }
+  catch { console.log('gcloud: not available, skipped. Enable the Classroom, Drive and Slides APIs in the project of your OAuth client.'); return; }
+  if (!project) { console.log('gcloud: no active project configured, skipped.'); return; }
+  try {
+    const enabled = gcloud(['services', 'list', '--enabled', '--project', project, '--format=value(config.name)']).split('\n');
+    for (const api of ['classroom', 'drive', 'slides']) {
+      console.log(`gcloud project ${project}, ${api} API: ${enabled.includes(`${api}.googleapis.com`) ? 'enabled' : 'NOT enabled'}`);
+    }
+    console.log('The OAuth client must belong to this project; gcloud cannot verify that.');
+  } catch { console.log(`gcloud project ${project}: API list unavailable. Check gcloud login and permissions.`); }
+}
 
 async function authorize() {
   if (process.argv.includes('--check')) {
@@ -11,6 +29,11 @@ async function authorize() {
     console.log('Classroom API: OK');
     await google.drive({ version: 'v3', auth }).files.list({ pageSize: 1, fields: 'files(id)' });
     console.log('Drive API: OK');
+    const token = JSON.parse(fs.readFileSync(tokenPath, 'utf8'));
+    console.log(missingOptionalScopes(token).length
+      ? 'Roster scopes: not granted. classroom_list_students and includeStudents need a new login with bun run auth.'
+      : 'Roster scopes: granted.');
+    checkGcloud();
     console.log('OAuth files and required scopes: OK. No course content was changed.');
     console.log('Slides API and participant file access require a presentation and participant check.');
     return;
@@ -27,7 +50,10 @@ async function authorize() {
       }
     }
   }
-  const auth = await authorizeDesktop(createAuthClient(), scopes);
+  const auth = await authorizeDesktop(createAuthClient(), [...scopes, ...optionalScopes], {
+    loginHint: process.env.GOOGLE_AUTH_LOGIN_HINT || undefined,
+    incognito: process.env.GOOGLE_AUTH_BROWSER === 'chrome-incognito',
+  });
   if (!hasRequiredScopes(auth.credentials)) throw new Error('Required access was not granted.');
   await google.classroom({ version: 'v1', auth }).courses.list({ pageSize: 1 });
   saveToken(auth.credentials);

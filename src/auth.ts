@@ -15,9 +15,19 @@ export const scopes = [
   'classroom.topics', 'classroom.announcements', 'drive.file', 'drive.readonly',
 ].map(scope => `https://www.googleapis.com/auth/${scope}`);
 
+/** Requested at login but not required: only the roster tools need them. */
+export const optionalScopes = [
+  'classroom.rosters.readonly', 'classroom.profile.emails',
+].map(scope => `https://www.googleapis.com/auth/${scope}`);
+
 export function hasRequiredScopes(token: Credentials): boolean {
   const granted = new Set((token.scope || '').split(' '));
   return scopes.every(scope => granted.has(scope));
+}
+
+export function missingOptionalScopes(token: Credentials): string[] {
+  const granted = new Set((token.scope || '').split(' '));
+  return optionalScopes.filter(scope => !granted.has(scope));
 }
 
 export function saveToken(token: Credentials, destination = tokenPath): void {

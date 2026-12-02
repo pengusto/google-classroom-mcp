@@ -6,15 +6,27 @@ import type { google } from 'googleapis';
 type OAuth2Client = InstanceType<typeof google.auth.OAuth2>;
 
 /** Desktop-only browser login. Token verification and persistence stay with the caller. */
+export type LoginOptions = {
+  openBrowser?: (url: string) => Promise<unknown>;
+  timeoutMs?: number;
+  /** Pre-selects this Google account on the consent screen. */
+  loginHint?: string;
+  /** Opens the consent screen in a private Chrome window instead of the default browser profile. */
+  incognito?: boolean;
+};
+
+const chromeNames: Record<string, string> = { darwin: 'google chrome', win32: 'chrome' };
+
 export async function authorizeDesktop(
   auth: OAuth2Client,
   scopes: string[],
-  options: { openBrowser?: (url: string) => Promise<unknown>; timeoutMs?: number } = {},
+  options: LoginOptions = {},
 ): Promise<OAuth2Client> {
   const state = randomBytes(32).toString('base64url');
   const { codeVerifier, codeChallenge } = await auth.generateCodeVerifierAsync();
   const openBrowser = options.openBrowser ?? (async (url: string) => {
-    const child = await open(url, { wait: false });
+    const app = options.incognito ? [chromeNames[process.platform] ?? 'google-chrome', '--incognito'] : undefined;
+    const child = await open(url, { wait: false, app });
     child.unref();
   });
 
@@ -81,6 +93,7 @@ export async function authorizeDesktop(
       const url = new URL(auth.generateAuthUrl({ access_type: 'offline', scope: scopes, state, redirect_uri: redirect.toString() }));
       url.searchParams.set('code_challenge_method', 'S256');
       url.searchParams.set('code_challenge', codeChallenge!);
+      if (options.loginHint) url.searchParams.set('login_hint', options.loginHint);
       Promise.resolve().then(() => openBrowser(url.toString())).catch(() => finish(new Error('Could not open the authorization browser.')));
     });
   });
