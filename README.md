@@ -13,12 +13,12 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-22%20%7C%2024-339933?logo=nodedotjs&logoColor=white)
 [![License: Commercial extensions / MIT upstream](https://img.shields.io/badge/License-Commercial_extensions_%2F_MIT_upstream-blue.svg)](LICENSE)
-![Tools](https://img.shields.io/badge/MCP_tools-21-8A2BE2)
+![Tools](https://img.shields.io/badge/MCP_tools-23-8A2BE2)
 [![Checks](https://github.com/pengusto/google-classroom-mcp/actions/workflows/checks.yml/badge.svg?branch=master)](https://github.com/pengusto/google-classroom-mcp/actions/workflows/checks.yml)
 
 Prepare tomorrow’s teaching materials from the MCP client you already use. Find the right Google Classroom course, check what is there, and turn your resources into assignment, material or announcement drafts before choosing when to publish.
 
-For **teachers and course organizers with teacher access** who want an assistant to help prepare Classroom posts. The server runs locally over **stdio**, connects to your own Google account, and exposes **21 tools** with validated inputs.
+For **teachers and course organizers with teacher access** who want an assistant to help prepare Classroom posts. The server runs locally over **stdio**, connects to your own Google account, and exposes **23 tools** with validated inputs.
 
 | Teaching task | What the server provides |
 |---|---|
@@ -132,7 +132,8 @@ The authoritative argument schemas are returned by `tools/list`. Unknown argumen
 | Assignments | `classroom_list_assignments`, `classroom_get_assignment`, `classroom_create_assignment`, `classroom_patch_assignment` |
 | Materials | `classroom_list_materials`, `classroom_get_material`, `classroom_create_material`, `classroom_patch_material` |
 | Announcements | `classroom_list_announcements`, `classroom_post_announcement`, `classroom_patch_announcement` |
-| Files and slides | `drive_upload_file`, `slides_get_presentation` |
+| Submissions | `classroom_list_submissions` (state, late flag, attachments) |
+| Files and slides | `drive_upload_file`, `drive_download_file` (saves to a local directory), `slides_get_presentation` |
 
 Roster management, grading, guardians and deletion tools are not included. Assignments support ordinary assignments and short-answer questions; multiple-choice creation is not offered in this beta.
 

@@ -6,6 +6,8 @@ import { google } from 'googleapis';
 import { loadAuthClient } from './auth.js';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
 import { Readable } from 'stream';
+import { pipeline } from 'stream/promises';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
@@ -307,6 +309,20 @@ export class GoogleClassroomServer {
             },
             // ── MATERIALS ─────────────────────────────────────────────────────────
             {
+                name: 'classroom_list_submissions',
+                description: 'List student submissions with state, late flag and attachments. Use courseWorkId "-" for all assignments in the course.',
+                inputSchema: {
+                    type: 'object',
+                    properties: {
+                        courseId: { type: 'string' },
+                        courseWorkId: { type: 'string', description: 'Assignment ID or "-" for all assignments' },
+                        userId: { type: 'string', description: 'Optional student ID or email' },
+                        states: { type: 'array', items: { type: 'string', enum: ['NEW', 'CREATED', 'TURNED_IN', 'RETURNED', 'RECLAIMED_BY_STUDENT'] } },
+                    },
+                    required: ['courseId', 'courseWorkId'],
+                },
+            },
+            {
                 name: 'classroom_get_material',
                 description: 'Get full details of a specific course material by ID.',
                 inputSchema: {
@@ -431,6 +447,18 @@ export class GoogleClassroomServer {
                         base64Content: { type: 'string', maxLength: 6990508, pattern: '^[A-Za-z0-9+/=]+$' },
                     },
                     required: ['name', 'base64Content'],
+                },
+            },
+            {
+                name: 'drive_download_file',
+                description: 'Download a Drive file (for example a submission attachment) into a local directory. Returns the saved path and size.',
+                inputSchema: {
+                    type: 'object',
+                    properties: {
+                        fileId: { type: 'string', description: 'Drive file ID' },
+                        directory: { type: 'string', description: 'Absolute path of an existing local directory' },
+                    },
+                    required: ['fileId', 'directory'],
                 },
             },
         ];
@@ -725,6 +753,30 @@ export class GoogleClassroomServer {
                 return ok(r.data);
             }
             // ── DRIVE & ATTACHMENTS ────────────────────────────────────────────
+            case 'classroom_list_submissions': {
+                const r = await classroom.courses.courseWork.studentSubmissions.list({
+                    courseId: args.courseId,
+                    courseWorkId: args.courseWorkId,
+                    userId: args.userId,
+                    states: args.states,
+                    pageSize: args.pageSize ?? 50,
+                    pageToken: args.pageToken,
+                    fields: args.fullData
+                        ? undefined
+                        : 'studentSubmissions(id,courseWorkId,userId,state,late,updateTime,alternateLink,assignmentSubmission),nextPageToken',
+                });
+                return ok({ items: r.data.studentSubmissions ?? [], nextPageToken: r.data.nextPageToken ?? null });
+            }
+            case 'drive_download_file': {
+                if (!path.isAbsolute(args.directory) || !fs.statSync(args.directory).isDirectory()) {
+                    throw new Error('directory must be an absolute path to an existing directory.');
+                }
+                const meta = await drive.files.get({ fileId: args.fileId, fields: 'name' });
+                const destination = path.join(args.directory, path.basename(meta.data.name || args.fileId));
+                const r = await drive.files.get({ fileId: args.fileId, alt: 'media' }, { responseType: 'stream' });
+                await pipeline(r.data, fs.createWriteStream(destination, { flags: 'wx' }));
+                return ok({ path: destination, size: fs.statSync(destination).size });
+            }
             case 'drive_upload_file': {
                 const buffer = Buffer.from(args.base64Content, 'base64');
                 const mimeType = args.mimeType ?? 'application/octet-stream';

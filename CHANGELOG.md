@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `classroom_list_submissions` lists student submissions with attachments. `drive_download_file` saves Drive files such as submitted ZIPs to a local directory.
+
 ### Breaking changes
 
 - From distributions carrying the 2026-10-24 notice, apply Pengusto Commercial License 1.0 to maintainer-authored extensions and require a separate paid agreement for their use. Preserve the original upstream MIT terms.

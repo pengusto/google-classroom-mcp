@@ -25,7 +25,7 @@ test('tool schemas reject invalid calls before authentication', async t => {
   const [a, b] = InMemoryTransport.createLinkedPair();
   await server.run(a); await client.connect(b); t.after(() => client.close());
   const tools = (await client.listTools()).tools;
-  assert.equal(tools.length, 21);
+  assert.equal(tools.length, 23);
   assert(tools.some(tool => tool.name === 'drive_upload_file'));
   for (const [name, args] of [
     ['classroom_delete_course', { courseId: 'test' }],

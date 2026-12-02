@@ -10,7 +10,7 @@ test('stdio starts outside checkout and exposes tools without credentials', asyn
   const transport = new StdioClientTransport({ command: process.execPath, args: [path.resolve('dist/index.js')], cwd: os.tmpdir(), stderr: 'pipe', env: { GOOGLE_CREDENTIALS_PATH: '/nonexistent/credentials.json', GOOGLE_TOKEN_PATH: '/nonexistent/token.json' } });
   await client.connect(transport);
   t.after(() => client.close());
-  assert.equal((await client.listTools()).tools.length, 21);
+  assert.equal((await client.listTools()).tools.length, 23);
   const response = await client.callTool({ name: 'classroom_list_courses', arguments: { pageSize: 1 } });
   assert.equal(response.isError, true);
   assert.match(response.content[0].text, /OAuth is unavailable/);
