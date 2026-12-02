@@ -40,7 +40,7 @@ async function authorize() {
   }
   if (fs.existsSync(tokenPath)) {
     const token = JSON.parse(fs.readFileSync(tokenPath, 'utf8'));
-    if (hasRequiredScopes(token)) {
+    if (hasRequiredScopes(token) && missingOptionalScopes(token).length === 0) {
       try {
         await google.classroom({ version: 'v1', auth: loadAuthClient() }).courses.list({ pageSize: 1 });
         console.log('OAuth connection verified.');
